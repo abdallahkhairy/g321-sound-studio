@@ -1,0 +1,56 @@
+# G321 Sound Studio
+
+A sound and battery app for the **Logitech G321 LIGHTSPEED** wireless headset on Windows. The G321 isn't supported by Logitech G HUB, so this app adds sound modes, an equalizer, a battery level and microphone controls.
+
+> Unofficial. Not made by, endorsed by or affiliated with Logitech. Logitech, G321 and LIGHTSPEED are trademarks of Logitech.
+
+![Sound modes](screenshots/sound.png)
+
+| Headset and battery | Charging |
+|---|---|
+| ![Headset page](screenshots/headset-page.png) | ![Charging](screenshots/headset-charging.png) |
+| **Microphone** | **Devices** |
+| ![Microphone page](screenshots/microphone.png) | ![Devices page](screenshots/devices.png) |
+
+<details>
+<summary>First start: sound modes stay off until you click "Turn on"</summary>
+
+![First start](screenshots/sound-off.png)
+</details>
+
+*Screenshots were taken on a test machine with simulated devices and battery levels.*
+
+## What it does
+
+- **Sound modes:** Default (original sound), Gaming, Movies, Music, YouTube and Bass Boost, plus a 10-band equalizer. Your changes to each mode are remembered, and "Reset mode" restores the original tuning.
+- **Never louder by accident:** each mode turns the overall level down by as much as it raises any frequency, so the equalizer alone never makes the sound louder. This is checked at all common sample rates from 44.1 to 192 kHz. The optional loudness boost (up to +12 dB) only works while sound modes are on and starts at 0 every time you turn them on. Sliders ignore the mouse wheel.
+- **Battery:** the level, an estimate of the time left, and tray notifications when it's low or full. It's read from the USB receiver, or from Windows when the headset is connected by Bluetooth.
+- **Microphone:** level and mute, and **Ctrl + Alt + M** mutes or unmutes from any game.
+- **Devices:** switch between the headset and your speakers in one click.
+- **Your settings are safe:** the first "Turn on" saves Equalizer APO's current settings, and "Turn off" puts them back.
+- **Diagnostics:** one button writes a report of what the app can see, which is useful for troubleshooting.
+
+## Install
+
+1. Download this repository (**Code → Download ZIP**) and extract it somewhere it can stay, for example Documents.
+2. Double-click **Install.bat**. It installs Python 3.14 with winget if no suitable Python is found, installs the tested component versions and makes a desktop shortcut.
+3. Install **[Equalizer APO](https://sourceforge.net/projects/equalizerapo/)**. In its Device Selector tick **only** the G321 headset under *Playback devices*, then restart the PC.
+4. Open **G321 Sound Studio** and click **Turn on**.
+
+Full instructions, including a short first-run check, are in [READ ME FIRST.txt](READ%20ME%20FIRST.txt).
+
+## How the battery reading works
+
+The app sends one fixed, read-only question to the G321's own receiver (USB `046D:0B39`, HID collection `FF00:0212`): the feature report `24 2B 00`. The receiver answers `27 2B 00 0B …` with the battery percentage in byte 14. It sends nothing else and never talks to any other device.
+
+This request was documented by the open-source project [G321 Studio](https://github.com/gleyssonsc/g321-studio) (MIT) and [BatteryHub](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/107). It has been confirmed on a real G321.
+
+## Known limitations
+
+- **Charging:** the headset doesn't report whether it is charging. Its reading also jumps when the cable is connected, so "Charging" is not shown reliably yet. Better detection, based on real headset data, is in progress.
+- **Not supported:** sidetone and firmware updates. Quit the app before running any Logitech firmware tool.
+- **The battery level is G321-only.** Sound modes, the equalizer, volume and microphone controls work with any headset or speakers that Equalizer APO is installed on.
+
+## Licence
+
+[MIT](LICENSE)

@@ -1,0 +1,137 @@
+G321 SOUND STUDIO
+=================
+An unofficial sound and battery panel for the Logitech G321 LIGHTSPEED.
+Not made by or affiliated with Logitech.
+
+Keep all the files in this folder together:
+  g321_studio.pyw    the app
+  g321_battery.py    battery reading
+  g321_studio.ico    the app's icon
+  Install.bat        one-time setup
+  make_shortcut.py   used by Install.bat
+
+SETUP (one time)
+1. Extract the whole zip first (right-click it, Extract All), into a place
+   where it can stay, for example Documents. Do not run anything from
+   inside the zip.
+2. Double-click Install.bat and wait until it says "Done".
+   - If it installs Python first, close the window and run Install.bat again.
+   - Updating from an older version? Replace the old folder with this one
+     and run Install.bat again. That also refreshes the desktop shortcut.
+3. Install Equalizer APO (Install.bat opens the download page if it is missing).
+   - In its "Configurator" window, tick ONLY your G321 headset, under
+     Playback devices. Do not tick any microphone, and not an entry with
+     "Hands-Free" in its name. (A ticked microphone gets Equalizer APO's
+     own sample settings, about 6 dB quieter, until you click "Turn on".)
+   - Restart the PC.
+4. Open "G321 Sound Studio" from the desktop shortcut and click "Turn on".
+
+TURN ON / TURN OFF
+- The sound modes only work after you click "Turn on". That lets the app
+  control Equalizer APO. Whatever Equalizer APO was set to before is saved
+  first (as config.before_g321_studio.txt in its config folder; the backup
+  before that one is kept as config.before_g321_studio.previous.txt).
+- "Turn off" (bottom left) puts those earlier settings back. If you changed
+  Equalizer APO's settings yourself in the meantime, your changes are kept
+  and only the app's own line is taken out.
+- Turning on always starts with the loudness boost off, so the sound can
+  never suddenly jump louder.
+- The chosen mode keeps working after you quit the app. For the plain,
+  original sound, choose the Default mode.
+- "Turn off" hands Equalizer APO back its earlier settings. Right after
+  installing Equalizer APO those are its own sample settings, which make
+  everything it is installed on about 6 dB quieter.
+- The modes work on music and game sound. Bluetooth call audio (when the
+  microphone is in use over Bluetooth) is left untouched.
+
+WHAT IT DOES
+- Sound modes: Default (original sound), Gaming, Movies, Music, YouTube, Bass Boost.
+- 10-band equalizer. Any change you make is remembered per mode.
+  "Reset mode" returns a mode to its original tuning.
+- Volume, and a loudness boost (only while sound modes are on). With the
+  boost at 0, the equalizer turns the whole sound down by as much as it
+  raises any frequency, so it does not make the sound louder. Any boost
+  above 0 can distort loud passages, more so the higher it is. It also makes
+  everything louder: mind your ears.
+- Sliders move only when you drag or click them, never with the mouse wheel.
+- Microphone level and mute. Ctrl + Alt + M mutes or unmutes from anywhere
+  and a notification confirms it.
+- Devices: switch between the headset and speakers with one click.
+- Battery: shown under the headset picture and on the Headset page. The icon
+  changes with the level, with an estimate of the time left, a charging bolt
+  with the time until full, and optional notifications (battery low, fully
+  charged).
+- Closing the window keeps the app in the system tray (right-click the icon
+  to change mode or quit). Starting it a second time just shows the window.
+
+ABOUT THE BATTERY READING
+- It works while the headset is switched ON and connected through its USB
+  receiver, or connected to this PC by Bluetooth.
+- The headset does not tell the PC that it is charging. The app works it out
+  from the level climbing steadily. That takes about four minutes and only
+  works while the headset is switched on.
+- "Time until full" is based on Logitech's 2 hours for a full charge and is
+  corrected by how fast the level really rises. "Time left" is based on
+  Logitech's rated 20 hours. Both are estimates.
+- Over Bluetooth the level comes from Windows, about every two minutes. It
+  may come in coarse steps and lag behind the real level.
+- If the battery does not show, open Headset and click Diagnostics. It saves
+  a test report called "G321 diagnostics.txt" in this folder and opens it.
+  The report shows what the app could see: the headset's battery answer,
+  your sound devices, Equalizer APO's state and any errors. It hides the
+  headset's own address. Send that file if you need help.
+
+IS IT SAFE FOR THE HEADSET?
+- The app cannot change the headset's settings, pairing or firmware. The only
+  thing it ever sends is one fixed battery question to the G321's own USB
+  receiver: about once a minute, every half minute for ten minutes after the
+  level rises or after the headset stops answering, and one quick repeat when
+  a headset that was answering suddenly does not. Two other free tools send
+  the same question.
+- What exactly that question does inside the receiver is not published by
+  Logitech, and this app has not been tried on a real G321 by its author. So
+  it is very likely harmless, but not proven.
+- Quit the app (tray icon, Quit) before you run any Logitech firmware update
+  tool, so the two never talk to the receiver at the same time.
+- The equalizer and boost cannot damage the headset's speakers. Loud sound
+  can damage hearing, as with any headset.
+
+FIRST RUN: A SHORT CHECK
+1. Start with the Windows volume low. Copy Equalizer APO's config.txt
+   (C:\Program Files\EqualizerAPO\config) somewhere safe before you click
+   "Turn on" for the first time - the app keeps a backup too, but a second
+   copy costs nothing.
+2. Play music, open Headset and click Refresh a few times. If you ever hear a
+   click or a dropout when it refreshes, quit the app and report it.
+3. Switch the headset off and on: the app should say "Headset is off", then
+   show the level again within about half a minute.
+4. If your headset normally switches itself off when idle, check that it
+   still does while the app is running.
+5. With the headset on, open Headset and click Diagnostics. This saves the
+   report "G321 diagnostics.txt" in this folder - send it to check the run.
+
+WHAT IT CANNOT DO
+- Sidetone and firmware updates.
+
+THE PICTURE
+- The app shows its own drawing of a headset. To show a photo of your
+  headset instead, save one (for example from Logitech's product page) and
+  click "Choose another picture..." on the Headset page. A PNG with a
+  transparent background looks best. You can also put it next to the app
+  as headset.png.
+
+GOOD TO KNOW
+- On keyboards where AltGr + M types a character, that key combination is
+  taken by the mute shortcut while the app runs.
+- If the app does not start, it shows a message. Details are written to
+  error.log in %APPDATA%\G321Studio.
+- The app was built and tested on a simulated PC. It has not yet been run on
+  a real Windows PC with a real G321, so watch the first run (see above).
+- To remove the app: click "Turn off" first, quit from the tray, then delete
+  this folder and the desktop shortcut. Uninstall Equalizer APO from Windows
+  Settings if you no longer want it.
+
+CREDITS
+- The battery question for the G321 receiver comes from the open-source
+  project G321 Studio (github.com/gleyssonsc/g321-studio, MIT licence) and
+  a contribution to BatteryHub (github.com/ferloom/Wireless-Device-Battery-Monitor).
