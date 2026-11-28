@@ -24,6 +24,7 @@ A sound and battery app for the **Logitech G321 LIGHTSPEED** wireless headset on
 
 - **Sound modes:** Default (original sound), Gaming, Movies, Music, YouTube and Bass Boost, plus a 10-band equalizer. Your changes to each mode are remembered, and "Reset mode" restores the original tuning.
 - **Never louder by accident:** each mode turns the overall level down by as much as it raises any frequency, so the equalizer alone never makes the sound louder. This is checked at all common sample rates from 44.1 to 192 kHz. The optional loudness boost (up to +12 dB) only works while sound modes are on and starts at 0 every time you turn them on. Sliders ignore the mouse wheel.
+- **Closing:** Equalizer APO keeps applying your mode while the app is closed. When you close the app with a mode on, it asks whether to keep that sound or switch to the original sound until you open it again (your mode then comes back). You can make it remember the answer, and change it on the Devices page.
 - **Battery:** the level, an estimate of the time left, and tray notifications when it's low or full. It's read from the USB receiver, or from Windows when the headset is connected by Bluetooth.
 - **Microphone:** level and mute, and **Ctrl + Alt + M** mutes or unmutes from any game.
 - **Devices:** switch between the headset and your speakers in one click.

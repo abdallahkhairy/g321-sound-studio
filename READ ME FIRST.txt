@@ -64,6 +64,11 @@ WHAT IT DOES
   charged).
 - Closing the window keeps the app in the system tray (right-click the icon
   to change mode or quit). Starting it a second time just shows the window.
+- Equalizer APO keeps playing your mode even while the app is closed. When
+  you close the app (X, Alt+F4 or Quit) with a mode on, it asks: keep that
+  sound, or "Original sound" (the headset as it came) until you open the
+  app again, when your mode comes back. Tick "Don't ask again" to always do
+  the same; change that later on the Devices page.
 
 ABOUT THE BATTERY READING
 - It works while the headset is switched ON and connected through its USB

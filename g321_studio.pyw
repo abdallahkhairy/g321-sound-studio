@@ -69,6 +69,9 @@ GAIN_RANGE = 12          # sliders go from -12 dB to +12 dB
 EQ_Q = 1.41              # width of each band (one octave)
 MAX_BOOST = 12           # extra loudness, dB
 
+# What closing the app does to the sound: setting value -> words on the Devices page
+CLOSE_CHOICES = {"ask": "Ask me", "keep": "Keep the sound", "original": "Original sound"}
+
 MODES = {
     "Default":    {"desc": "Original sound",               "gains": [0] * 10},
     "Gaming":     {"desc": "Footsteps", "gains": [-2, -1, 0, -1, 0, 1, 3, 5, 3, 1]},
@@ -136,6 +139,7 @@ class Settings:
             "eq_enabled": True,
             "boost": 0.0,
             "battery_notify": True,
+            "on_close": "ask",     # closing the app with a mode on: "ask", "keep" or "original"
             "custom": {},          # mode name -> list of 10 gains edited by the user
         }
         try:
@@ -154,6 +158,8 @@ class Settings:
             data["mode"] = "Default"
         data["eq_enabled"] = bool(data.get("eq_enabled", True))
         data["battery_notify"] = bool(data.get("battery_notify", True))
+        if data.get("on_close") not in CLOSE_CHOICES:
+            data["on_close"] = "ask"
         data["boost"] = _number(data.get("boost"), 0.0, 0.0, float(MAX_BOOST))
         custom = {}
         if isinstance(data.get("custom"), dict):
@@ -798,6 +804,9 @@ class App(ctk.CTk):
         self._apply_job = None
         self._loading = False
         self._closing = False
+        self._original_while_closed = False    # the headset's own sound until the window opens again
+        self._asked_this_close = False         # answered the closing question since the window was shown
+        self._close_dialog = None
 
         self.tracker = battery.BatteryTracker() if battery is not None else None
         self.monitor = None
@@ -1143,6 +1152,7 @@ class App(ctk.CTk):
 
     def apply_now(self, save=True):
         self._apply_job = None
+        self._original_while_closed = False        # the chosen sound is written again
         if save:
             self.settings.save()
         error = None
@@ -1217,6 +1227,32 @@ class App(ctk.CTk):
         self.device_list = ctk.CTkScrollableFrame(page, fg_color=PANEL, corner_radius=14)
         self.device_list.grid(row=1, column=0, sticky="nsew")
         self.device_list.grid_columnconfigure(0, weight=1)
+
+        closing = ctk.CTkFrame(page, fg_color=PANEL, corner_radius=14)
+        closing.grid(row=2, column=0, sticky="ew", pady=(14, 0))
+        closing.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(closing, text="When you close the app with a mode on",
+                     font=ctk.CTkFont(size=13, weight="bold"), text_color=TEXT,
+                     anchor="w").grid(row=0, column=0, sticky="w", padx=18, pady=(14, 0))
+        self.close_choice = ctk.CTkSegmentedButton(
+            closing, values=list(CLOSE_CHOICES.values()), command=self.on_close_choice,
+            selected_color=ACCENT, selected_hover_color=ACCENT_DARK, unselected_color=PANEL_2,
+            text_color=TEXT, height=30)
+        self.close_choice.grid(row=1, column=0, sticky="w", padx=18, pady=(8, 4))
+        ctk.CTkLabel(closing, text="Original sound: the headset sounds as it came while the app is closed, "
+                                   "and your mode comes back when you open it.",
+                     font=ctk.CTkFont(size=11), text_color=MUTED, anchor="w", justify="left",
+                     wraplength=520).grid(row=2, column=0, sticky="w", padx=18, pady=(2, 14))
+        self._show_close_choice()
+
+    def _show_close_choice(self):
+        self.close_choice.set(CLOSE_CHOICES[self.settings.data.get("on_close", "ask")])
+
+    def on_close_choice(self, label):
+        for value, words in CLOSE_CHOICES.items():
+            if words == label:
+                self.settings.data["on_close"] = value
+                self.settings.save()
 
     def refresh_devices(self):
         for child in self.device_list.winfo_children():
@@ -1535,7 +1571,8 @@ class App(ctk.CTk):
         data = self.settings.data
         lines += ["", "--- App settings ---", "Mode %s, equalizer %s, boost %+.1f dB, edited modes: %s" % (
             data.get("mode"), "on" if data.get("eq_enabled") else "off", float(data.get("boost", 0)),
-            ", ".join(sorted(data.get("custom", {}))) or "none")]
+            ", ".join(sorted(data.get("custom", {}))) or "none"),
+            "On closing: %s" % CLOSE_CHOICES.get(data.get("on_close"), "Ask me")]
         try:
             with open(self.battery_log_path(), "r", encoding="utf-8", errors="replace") as handle:
                 rows = handle.read().splitlines()
@@ -1610,6 +1647,7 @@ class App(ctk.CTk):
         if kind == "toggle_mic":
             self.toggle_mic(announce=bool(value))
         elif kind == "mode":
+            self._asked_this_close = False
             self.select_mode(value)
         elif kind == "shortcut_taken":
             self.mic_hint.configure(text="The Ctrl + Alt + M shortcut is not available: another program is "
@@ -1625,11 +1663,9 @@ class App(ctk.CTk):
                 except Exception:
                     pass
         elif kind == "show":
-            self.deiconify()
-            self.lift()
-            self.focus_force()
+            self.show_window()
         elif kind == "quit":
-            self.quit_app()
+            self.request_quit()
 
     def _poll(self):
         """Handle messages from the tray, the shortcut and the battery reader. One bad message must not stop it."""
@@ -1692,11 +1728,135 @@ class App(ctk.CTk):
             except Exception:
                 pass
 
+    def show_window(self):
+        self._asked_this_close = False
+        if self._original_while_closed:            # it was closed with "Original sound": bring the mode back
+            self.apply_now()
+        self.deiconify()
+        self.lift()
+        self.focus_force()
+
     def on_close(self):
-        if self.tray is not None:
-            self.withdraw()          # keep running in the system tray
+        """The window's X button or Alt+F4: the app keeps running in the tray (or quits if there is no tray)."""
+        self._ask_about_sound(self.withdraw if self.tray is not None else self.quit_app)
+
+    def request_quit(self):
+        """Quit from the tray menu."""
+        self._ask_about_sound(self.quit_app)
+
+    def _sound_is_changed(self):
+        """True while the app's preset changes the sound: a mode, edited sliders or the loudness boost."""
+        if self._original_while_closed or not (self.apo.installed and self.apo.active):
+            return False
+        if float(self.settings.data.get("boost", 0)) > 0:
+            return True
+        return bool(self.settings.data["eq_enabled"]) and any(abs(g) > 1e-9 for g in self.current_gains())
+
+    def _ask_about_sound(self, then):
+        """Before closing: keep the mode's sound, or give the headset its original sound until the app opens again."""
+        if self._close_dialog is not None:
+            try:
+                self._close_dialog.lift()
+                return
+            except Exception:
+                self._close_dialog = None
+        if self._asked_this_close or not self._sound_is_changed():
+            then()
+            return
+        choice = self.settings.data.get("on_close", "ask")
+        if choice == "keep":
+            then()
+        elif choice == "original":
+            self._original_sound_while_closed()
+            then()
         else:
-            self.quit_app()
+            self._show_close_dialog(then)
+
+    def _original_sound_while_closed(self):
+        """Flat preset (no filters, no boost): Equalizer APO passes the sound through unchanged.
+        The mode itself stays chosen and is written again when the window is opened."""
+        if self._apply_job is not None:
+            self.after_cancel(self._apply_job)
+            self._apply_job = None
+        if float(self.settings.data.get("boost", 0)) > 0:
+            self._set_boost(0.0)                   # never comes back louder than it went
+        self.settings.save()
+        ok, message = self.apo.write_preset([0.0] * len(BANDS), True, 0.0)
+        if ok:
+            self._original_while_closed = True
+        else:
+            log_error("Could not switch to the original sound: %s" % message)
+
+    def _show_close_dialog(self, then):
+        mode = self.settings.data["mode"]
+        what = "the loudness boost" if mode == "Default" else "the %s sound" % mode
+        dialog = ctk.CTkToplevel(self)
+        self._close_dialog = dialog
+        dialog.title(APP_NAME)
+        dialog.configure(fg_color=PANEL)
+        dialog.resizable(False, False)
+        if self.winfo_viewable():
+            dialog.transient(self)
+        dialog.attributes("-topmost", True)
+        remember = ctk.BooleanVar(value=False)
+        done = {"answered": False}
+
+        def answer(value):
+            if done["answered"]:
+                return
+            done["answered"] = True
+            try:
+                dialog.grab_release()
+            except Exception:
+                pass
+            dialog.destroy()
+            self._close_dialog = None
+            if value is None:                      # closed the question: stay open, change nothing
+                return
+            if remember.get():
+                self.settings.data["on_close"] = value
+                self.settings.save()
+                self._show_close_choice()
+            if value == "original":
+                self._original_sound_while_closed()
+            self._asked_this_close = True
+            then()
+
+        ctk.CTkLabel(dialog, text="Keep %s after closing?" % what, font=ctk.CTkFont(size=16, weight="bold"),
+                     text_color=TEXT, anchor="w").pack(fill="x", padx=22, pady=(20, 6))
+        ctk.CTkLabel(dialog, text="Equalizer APO keeps changing the sound while this app is closed.\n"
+                                  "Original sound: the headset sounds as it came. Your %s mode comes back "
+                                  "when you open the app again." % mode,
+                     font=ctk.CTkFont(size=12), text_color=MUTED, justify="left", anchor="w",
+                     wraplength=380).pack(fill="x", padx=22)
+        ctk.CTkCheckBox(dialog, text="Don't ask again (you can change it on the Devices page)",
+                        variable=remember, font=ctk.CTkFont(size=12), checkbox_width=18, checkbox_height=18,
+                        fg_color=ACCENT, hover_color=ACCENT_DARK).pack(anchor="w", padx=22, pady=(14, 4))
+        row = ctk.CTkFrame(dialog, fg_color="transparent")
+        row.pack(fill="x", padx=22, pady=(10, 20))
+        ctk.CTkButton(row, text="Keep %s" % ("boost" if mode == "Default" else mode), width=150, height=34,
+                      fg_color=ACCENT, hover_color=ACCENT_DARK, text_color="#00121a",
+                      command=lambda: answer("keep")).pack(side="right")
+        ctk.CTkButton(row, text="Original sound", width=150, height=34, fg_color=PANEL_2,
+                      hover_color="#2a2e37", command=lambda: answer("original")).pack(side="right", padx=(0, 10))
+        dialog.protocol("WM_DELETE_WINDOW", lambda: answer(None))
+        dialog.bind("<Escape>", lambda _e: answer(None))
+        dialog.after(120 * 1000, lambda: answer("keep"))   # nobody there (Windows shutting down): change nothing
+        dialog.update_idletasks()
+        width, height = dialog.winfo_reqwidth(), dialog.winfo_reqheight()
+        if self.winfo_viewable():
+            x = self.winfo_rootx() + (self.winfo_width() - width) // 2
+            y = self.winfo_rooty() + (self.winfo_height() - height) // 3
+        else:
+            x = (dialog.winfo_screenwidth() - width) // 2
+            y = (dialog.winfo_screenheight() - height) // 3
+        dialog.geometry("+%d+%d" % (max(0, x), max(0, y)))
+        dialog.lift()
+        try:
+            dialog.focus_force()
+            dialog.grab_set()
+        except Exception:
+            pass
 
     def quit_app(self):
         self._closing = True
