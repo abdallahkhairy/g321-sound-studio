@@ -803,6 +803,7 @@ class App(ctk.CTk):
         self.monitor = None
         self.last_reading = None
         self._battery_time = ""
+        self._battery_stamp = 0.0
         self._batt_icon_key = object()
         self._notified_low = self._notified_full = False
 
@@ -1304,7 +1305,7 @@ class App(ctk.CTk):
                                           text_color=TEXT, anchor="w", justify="left", wraplength=250)
         self.big_batt_text.grid(row=1, column=2, columnspan=2, sticky="w", padx=(0, 16))
         self.big_batt_source = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=11), text_color=MUTED,
-                                            anchor="w")
+                                            anchor="w", justify="left", wraplength=380)
         self.big_batt_source.grid(row=2, column=0, columnspan=4, sticky="w", padx=20, pady=(2, 0))
         self.batt_notify = ctk.CTkSwitch(card, text="Tell me when the battery is low or fully charged",
                                          progress_color=ACCENT, font=ctk.CTkFont(size=12),
@@ -1312,8 +1313,9 @@ class App(ctk.CTk):
         self.batt_notify.grid(row=3, column=0, columnspan=4, sticky="w", padx=20, pady=(6, 2))
         if self.settings.data.get("battery_notify", True):
             self.batt_notify.select()
-        ctk.CTkLabel(card, text="The headset does not say when it is charging. The app works it out from the "
-                                "level climbing, which takes a few minutes. Times are estimates.",
+        ctk.CTkLabel(card, text="The headset does not say when it is charging. The app spots it from the jump in "
+                                "the level when the cable goes in, or from a steady climb. While charging, the "
+                                "headset's number reads higher than the battery really is. Times are estimates.",
                      font=ctk.CTkFont(size=11), text_color=MUTED, justify="left", anchor="w",
                      wraplength=380).grid(row=4, column=0, columnspan=4, sticky="w", padx=20, pady=(2, 14))
 
@@ -1393,7 +1395,7 @@ class App(ctk.CTk):
             with open(path, "a", encoding="utf-8") as handle:
                 if fresh:
                     handle.write("time,status,percent,source,app shows\n")
-                shows = "charging" if self.tracker.charging else ("full" if self.tracker.full else "")
+                shows = "full" if self.tracker.full else ("charging" if self.tracker.charging else "")
                 handle.write("%s,%s,%s,%s,%s\n" % (
                     time.strftime("%Y-%m-%d %H:%M:%S"), reading.get("status", ""),
                     "" if reading.get("percent") is None else reading.get("percent"),
@@ -1412,6 +1414,7 @@ class App(ctk.CTk):
             if self.tracker.add(time.monotonic(), reading["percent"], reading.get("source"),
                                 repeat=bool(reading.get("repeat"))):
                 self._battery_time = time.strftime("%H:%M")
+                self._battery_stamp = time.time()
             self._log_battery(reading)
             self._render_battery()
             self._battery_notifications()
@@ -1444,9 +1447,18 @@ class App(ctk.CTk):
         self.side_batt_text.configure(text=view["short"])
         self.big_batt_pct.configure(text=view["headline"], text_color=colour)
         self.big_batt_text.configure(text=view["long"])
-        self.big_batt_source.configure(
-            text="Read through the %s  -  updated %s" % (view["source"], self._battery_time)
-            if view["known"] else "")
+        note = ""
+        if view["known"]:
+            note = "Read through the %s  -  updated %s" % (view["source"], self._battery_time)
+        elif (self.last_reading or {}).get("status") == "off":
+            # Logitech's setup guide: the G321 switches itself off after 30 minutes without sound.
+            note = "The G321 turns itself off after 30 minutes without sound."
+            if self.tracker.percent is not None and self._battery_stamp:
+                when = time.strftime("%H:%M" if time.time() - self._battery_stamp < 12 * 3600
+                                     else "%d %b %H:%M", time.localtime(self._battery_stamp))
+                note = "Last reading %d%% at %s  -  it turns itself off after 30 min without sound" % (
+                    self.tracker.percent, when)
+        self.big_batt_source.configure(text=note)
         if self.tray is not None:
             try:
                 self.tray.title = ("%s - battery %s" % (APP_NAME, view["headline"])

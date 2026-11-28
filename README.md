@@ -47,7 +47,8 @@ This request was documented by the open-source project [G321 Studio](https://git
 
 ## Known limitations
 
-- **Charging:** the headset doesn't report whether it is charging. Its reading also jumps when the cable is connected, so "Charging" is not shown reliably yet. Better detection, based on real headset data, is in progress.
+- **Charging:** the headset doesn't report whether it is charging. On a real G321 the reported level jumps about 30 points within a minute of the cable going in (19 % → 52 %), then climbs about 0.75 points a minute. The app treats a rise of 12+ points within three minutes as "cable in" and an equally sudden drop as "cable out", with a slower steady-climb check as a fallback. While charging, the reported number is higher than the real charge.
+- **Auto shutoff:** the G321 switches itself off after 30 minutes without sound. The battery can't be read while it is off; the app shows the last reading.
 - **Not supported:** sidetone and firmware updates. Quit the app before running any Logitech firmware tool.
 - **The battery level is G321-only.** Sound modes, the equalizer, volume and microphone controls work with any headset or speakers that Equalizer APO is installed on.
 

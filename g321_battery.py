@@ -276,13 +276,20 @@ class BatteryReader:
 # Turning readings into "charging / time left"
 # --------------------------------------------------------------------------
 class BatteryTracker:
-    """Keeps recent readings and decides, carefully, whether the level is climbing.
+    """Keeps recent readings and decides whether the headset is charging.
 
-    A battery gauge wobbles by a point now and then, and the level can tick up a point or two
-    when the sound stops, so "it went up" is not enough. Charging is declared when the two newest
-    readings are BOTH at least two points above EVERYTHING seen a few minutes earlier, and the
-    level got there in at least three separate steps (or in one big step, which is how coarse
-    Bluetooth gauges report). On the cable that takes about four minutes.
+    The G321 never says so itself. Two signs are used:
+    1. The cable going in. On a real G321 the reported level jumps by about 30 points within a
+       minute when the charging cable is connected (19 % -> 52 %), then climbs about 0.75 points a
+       minute. Real charging adds about 3 points in three minutes, never 12, so a jump of 12 or more
+       within three minutes means "cable in", and an equally sudden drop means "cable out".
+       (Receiver readings only: a Bluetooth value comes from Windows and can be an old one.)
+    2. A steady climb, for when the app was started with the cable already in (or a headset that
+       does not jump): the two newest readings are BOTH at least two points above everything seen
+       a few minutes earlier, reached in at least three separate steps (or in one big step, which is
+       how coarse Bluetooth gauges report). That takes about four minutes.
+    A gauge also wobbles by a point or two (for example when sound starts and loads the battery),
+    so small dips never end "Charging" on their own.
     """
     FULL_CHARGE_MINUTES = 120.0    # Logitech: two hours from empty to full
     RATED_HOURS = 20.0             # Logitech's rated battery life
@@ -290,6 +297,9 @@ class BatteryTracker:
                (8 * 60, 20 * 60))  # slow check (end of a charge): against readings 8 to 20 minutes old
     MIN_STEPS = 3                  # separate rises needed before "Charging" shows
     BIG_STEP = 5                   # ...or one rise of at least this many points (coarse gauges)
+    JUMP = 12                      # the level moving this much within JUMP_WINDOW: cable in, or cable out
+    JUMP_WINDOW = 3 * 60           # (a jump can be spread over two or three readings)
+    PLUG_FALL = 5                  # after a cable-in jump, the level must fall this far before "Charging" ends
     GAP_RESET = 5 * 60             # readings further apart than this start a fresh history
     KEEP = 45 * 60
 
@@ -308,6 +318,16 @@ class BatteryTracker:
         self._step = 1             # size of the last step up (Bluetooth reports in coarse steps)
         self._since = None         # only readings after this moment count as "earlier" evidence
         self._stalled = None       # (time, level) of a charge that stopped rising just short of full
+        self._plugged = False      # this charge was recognised from the cable-in jump
+        self._charge_began = None  # when this charge began
+
+    def _begin(self, now, start, level, plugged):
+        self.charging = True
+        self._stalled = None
+        self._plugged = plugged
+        self._charge_began = start
+        self._run_start = (start, level)
+        self._run_high, self._last_high = self.percent, now
 
     def _stop_charging(self, now, stalled=False):
         self._stalled = (now, self._run_high) if stalled and (self._run_high or 0) >= 95 else None
@@ -315,6 +335,8 @@ class BatteryTracker:
         self.full = False
         self._run_start = self._run_high = self._last_high = None
         self._step = 1
+        self._plugged = False
+        self._charge_began = None
         self._since = now          # a new charge needs fresh evidence, not the climb that just ended
 
     def _patience(self, percent):
@@ -343,26 +365,36 @@ class BatteryTracker:
         self.samples.append((now, percent))
         self.samples = [s for s in self.samples if now - s[0] <= self.KEEP]
         self.percent = percent
+        # how far the level moved from the lowest and from the highest reading of the last few minutes
+        recent = [p for t, p in self.samples[:-1] if now - t <= self.JUMP_WINDOW]
+        rise = percent - min(recent) if recent else 0
+        fall = max(recent) - percent if recent else 0
 
         if self.charging:
             last_two = max(p for _, p in self.samples[-2:])
             if self.full and percent < 100:
                 self._stop_charging(now)                   # it was full and is being used again
+            elif fall >= self.JUMP:
+                self._stop_charging(now)                   # dropped as suddenly as it jumped: cable out
             elif percent > self._run_high:
                 self._step = percent - self._run_high
                 self._run_high, self._last_high = percent, now
-            elif last_two <= self._run_high - 2:
+            elif last_two <= self._run_high - (self.PLUG_FALL if self._plugged else 2):
                 self._stop_charging(now)                   # two readings well below the top: unplugged, in use
             elif percent < 100 and now - self._last_high > self._patience(percent):
                 self._stop_charging(now, stalled=True)     # stopped rising: unplugged
         else:
             if self._stalled is not None and now - self._stalled[0] > 90 * 60:
                 self._stalled = None
-            if self._stalled is not None and percent >= 100 and previous is not None and previous < 100:
+            if rise >= self.JUMP and source != "Bluetooth":
+                # The level leapt up within a few minutes: the charging cable has just gone in.
+                self._begin(now, now, percent, plugged=True)
+                self._step = 1
+            elif self._stalled is not None and percent >= 100 and previous is not None and previous < 100:
                 # It stopped rising just short of full and has now reached 100 %: it was on the cable.
-                self.charging = True
-                self._run_start, self._stalled = self._stalled, None
-                self._run_high, self._last_high, self._step = percent, now, 1
+                stalled = self._stalled
+                self._begin(now, stalled[0], stalled[1], plugged=False)
+                self._step = 1
             elif len(self.samples) >= 2:
                 newest = min(self.samples[-1][1], self.samples[-2][1])
                 for youngest, oldest in self.COMPARE:
@@ -379,28 +411,47 @@ class BatteryTracker:
                         if t > start and p > top:
                             steps, top = steps + 1, p
                     if steps >= self.MIN_STEPS or newest - reference >= self.BIG_STEP:
-                        self.charging = True
-                        self._stalled = None
-                        self._run_start = (start, reference)
-                        self._run_high, self._last_high = percent, now
+                        self._begin(now, start, reference, plugged=False)
                         self._step = max(1, percent - reference)   # big jump = coarse gauge = longer pauses
                         break
         self.full = self.charging and percent >= 100
         return True
 
+    def _recent_climb(self):
+        """How fast the level has been rising lately: (points, minutes) between the first and the last
+        step up within the last ten minutes of this charge, and the minutes since that last step.
+        The first three minutes after a cable-in jump are left out: the jump itself is not charging.
+        None if there is too little to go on."""
+        if self._charge_began is None or len(self.samples) < 2:
+            return None
+        now = self.samples[-1][0]
+        begin = max(self._charge_began + (self.JUMP_WINDOW if self._plugged else 0), now - 600)
+        steps = [(t, p) for (_, before), (t, p) in zip(self.samples, self.samples[1:])
+                 if p > before and t >= begin]
+        if len(steps) < 2:
+            return None
+        (first_t, first_p), (last_t, last_p) = steps[0], steps[-1]
+        minutes, gained = (last_t - first_t) / 60.0, last_p - first_p
+        if minutes < 3 or gained < 2:
+            return None
+        return gained, minutes, (now - last_t) / 60.0
+
     def minutes_to_full(self):
+        """Minutes until the headset reports 100 %, from how fast it has been climbing lately."""
         if not self.charging or self.percent is None or self.percent >= 100:
             return None
         remaining = 100 - self.percent
         nominal = remaining * self.FULL_CHARGE_MINUTES / 100.0
         estimate = nominal
-        if self._run_start is not None and self._last_high is not None:
-            gained = self.percent - self._run_start[1]
-            minutes = (self._last_high - self._run_start[0]) / 60.0
-            if gained >= 4 and minutes >= 3:
-                observed = remaining / (gained / minutes)
-                observed = max(0.4 * nominal, min(2.5 * nominal, observed))
-                estimate = observed if gained >= 10 else (observed + nominal) / 2.0
+        climb = self._recent_climb()
+        if climb is not None:
+            gained, minutes, since = climb
+            per_point = minutes / gained
+            # count down smoothly between two steps up, but never below one step's worth less
+            observed = max((remaining - 1) * per_point, remaining * per_point - since)
+            observed = max(0.4 * nominal, min(2.5 * nominal, observed))
+            weight = min(1.0, gained / 5.0)            # little climb seen yet: lean on the rated time
+            estimate = weight * observed + (1 - weight) * nominal
         return max(1, int(round(estimate)))
 
     def hours_left(self):

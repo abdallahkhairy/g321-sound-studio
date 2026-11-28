@@ -6,6 +6,7 @@ Not made by or affiliated with Logitech.
 Keep all the files in this folder together:
   g321_studio.pyw    the app
   g321_battery.py    battery reading
+  headset.png        the headset picture
   g321_studio.ico    the app's icon
   Install.bat        one-time setup
   make_shortcut.py   used by Install.bat
@@ -67,9 +68,14 @@ WHAT IT DOES
 ABOUT THE BATTERY READING
 - It works while the headset is switched ON and connected through its USB
   receiver, or connected to this PC by Bluetooth.
-- The headset does not tell the PC that it is charging. The app works it out
-  from the level climbing steadily. That takes about four minutes and only
-  works while the headset is switched on.
+- The headset does not tell the PC that it is charging. The app spots it
+  from the jump in the level when the cable goes in (on the G321 it leaps
+  about 30 points within a minute), or else from the level climbing steadily
+  (about four minutes). A sudden drop means the cable came out. While
+  charging, the headset's number reads higher than the battery really is.
+- The battery can only be read while the headset is switched on. The G321
+  switches itself off after 30 minutes without sound; the app then shows
+  "Headset is off" with the last reading.
 - "Time until full" is based on Logitech's 2 hours for a full charge and is
   corrected by how fast the level really rises. "Time left" is based on
   Logitech's rated 20 hours. Both are estimates.
@@ -114,11 +120,10 @@ WHAT IT CANNOT DO
 - Sidetone and firmware updates.
 
 THE PICTURE
-- The app shows its own drawing of a headset. To show a photo of your
-  headset instead, save one (for example from Logitech's product page) and
-  click "Choose another picture..." on the Headset page. A PNG with a
-  transparent background looks best. You can also put it next to the app
-  as headset.png.
+- headset.png is Logitech's product photo with its background removed. It
+  was added for the owner's personal use, so please do not pass it on.
+- "Choose another picture..." shows any picture you like. A PNG with a
+  transparent background looks best.
 
 GOOD TO KNOW
 - On keyboards where AltGr + M types a character, that key combination is
